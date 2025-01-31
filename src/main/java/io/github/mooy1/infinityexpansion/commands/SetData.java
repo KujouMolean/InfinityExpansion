@@ -10,11 +10,15 @@ import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
 
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 
+import io.github.thebusybiscuit.slimefun4.libraries.dough.collections.Pair;
+
 import org.bukkit.ChatColor;
 import org.bukkit.FluidCollisionMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
 import io.github.mooy1.infinityexpansion.items.storage.StorageUnit;
@@ -61,8 +65,8 @@ public final class SetData extends SubCommand {
                 blockData,
                 new IAsyncReadCallback<SlimefunBlockData>() {
                     @Override
-                    public boolean runOnMainThread() {
-                        return true;
+                    public Pair<Boolean, Pair<Entity, Location>> runOnMainThread() {
+                        return new Pair<>(true, new Pair<>(null, blockData.getLocation()));
                     }
 
                     @Override

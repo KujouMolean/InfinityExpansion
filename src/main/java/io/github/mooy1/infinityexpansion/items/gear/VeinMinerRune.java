@@ -12,7 +12,10 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import javax.annotation.Nullable;
 
+import com.molean.Folia;
 import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
+
+import io.github.mooy1.infinitylib.common.SchedulerContext;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -76,7 +79,7 @@ public final class VeinMinerRune extends SlimefunItem implements Listener, NotPl
     @EventHandler
     public void onDrop(PlayerDropItemEvent e) {
         if (isItem(e.getItemDrop().getItemStack()) && e.getItemDrop().getItemStack().getAmount() == 1) {
-            Scheduler.run(20, () -> activate(e.getPlayer(), e.getItemDrop()));
+            new Scheduler(addon.getJavaPlugin()).run(20, () -> activate(e.getPlayer(), e.getItemDrop()), SchedulerContext.of(e.getPlayer()));
         }
     }
 
@@ -99,7 +102,7 @@ public final class VeinMinerRune extends SlimefunItem implements Listener, NotPl
                 // This lightning is just an effect, it deals no damage.
                 l.getWorld().strikeLightningEffect(l);
 
-                Scheduler.run(10, () -> {
+                new Scheduler(addon.getJavaPlugin()).run(10, () -> {
                     // Being sure entities are still valid and not picked up or whatsoever.
                     if (rune.isValid() && item.isValid() && rune.getItemStack().getAmount() == 1) {
 
@@ -117,7 +120,7 @@ public final class VeinMinerRune extends SlimefunItem implements Listener, NotPl
                     else {
                         p.sendMessage(ChatColor.RED + "无法融合矿脉符文!");
                     }
-                });
+                }, SchedulerContext.of(p));
 
             }
             else {
@@ -233,7 +236,7 @@ public final class VeinMinerRune extends SlimefunItem implements Listener, NotPl
         for (Block mine : found) {
             this.processing = mine;
             BlockBreakEvent event = new BlockBreakEvent(mine, p);
-            Bukkit.getPluginManager().callEvent(event);
+            Folia.getPluginManager().ce(event);
             if (!event.isCancelled()) {
                 if (event.isDropItems()) {
                     for (ItemStack drop : mine.getDrops(item)) {
@@ -250,7 +253,7 @@ public final class VeinMinerRune extends SlimefunItem implements Listener, NotPl
 
         if (ThreadLocalRandom.current().nextBoolean()) {
             FoodLevelChangeEvent event = new FoodLevelChangeEvent(p, p.getFoodLevel() - 1);
-            Bukkit.getPluginManager().callEvent(event);
+            Folia.getPluginManager().ce(event);
             if (!event.isCancelled()) {
                 p.setFoodLevel(event.getFoodLevel());
             }

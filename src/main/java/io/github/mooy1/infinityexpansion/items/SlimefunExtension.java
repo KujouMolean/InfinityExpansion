@@ -4,6 +4,7 @@ import javax.annotation.Nonnull;
 
 import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
 
+import io.github.mooy1.infinitylib.common.SchedulerContext;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 
 import lombok.experimental.UtilityClass;
@@ -285,7 +286,7 @@ public final class SlimefunExtension {
                     return;
                 }
 
-                Scheduler.run(() -> {
+                new Scheduler(plugin).run(() -> {
                     Location check = l.clone().add(0, 1, 0);
                     World w = check.getWorld();
                     if (w == null) {
@@ -309,7 +310,7 @@ public final class SlimefunExtension {
                             ((LivingEntity) entity).addPotionEffect(new PotionEffect(PotionEffectType.WITHER, 100, 2));
                         }
                     }
-                });
+                }, SchedulerContext.of(l));
             }
         }.register(plugin);
 

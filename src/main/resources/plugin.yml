@@ -27,3 +27,4 @@ permissions:
     description: Access to /infinityexpansion giverecipe
     default: op
 
+folia-supported: true
