@@ -2,6 +2,7 @@ package io.github.mooy1.infinityexpansion.items;
 
 import javax.annotation.Nonnull;
 
+import com.molean.Folia;
 import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
 
 import io.github.mooy1.infinitylib.common.SchedulerContext;
@@ -286,7 +287,7 @@ public final class SlimefunExtension {
                     return;
                 }
 
-                new Scheduler(plugin).run(() -> {
+                Folia.getScheduler().runTask(plugin, l, () -> {
                     Location check = l.clone().add(0, 1, 0);
                     World w = check.getWorld();
                     if (w == null) {
@@ -310,7 +311,7 @@ public final class SlimefunExtension {
                             ((LivingEntity) entity).addPotionEffect(new PotionEffect(PotionEffectType.WITHER, 100, 2));
                         }
                     }
-                }, SchedulerContext.of(l));
+                });
             }
         }.register(plugin);
 
