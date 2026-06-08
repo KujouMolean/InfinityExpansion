@@ -4,6 +4,7 @@ import java.util.List;
 
 import javax.annotation.Nonnull;
 
+import com.molean.folia.adapter.SchedulerContext;
 import com.xzavier0722.mc.plugin.slimefun4.storage.callback.IAsyncReadCallback;
 import com.xzavier0722.mc.plugin.slimefun4.storage.controller.SlimefunBlockData;
 import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
@@ -63,10 +64,10 @@ public final class SetData extends SubCommand {
         } else {
             Slimefun.getDatabaseManager().getBlockDataController().loadBlockDataAsync(
                 blockData,
-                new IAsyncReadCallback<SlimefunBlockData>() {
+                new IAsyncReadCallback<>() {
                     @Override
-                    public Pair<Boolean, Pair<Entity, Location>> runOnMainThread() {
-                        return new Pair<>(true, new Pair<>(null, blockData.getLocation()));
+                    public SchedulerContext getContext() {
+                        return SchedulerContext.of(blockData.getLocation());
                     }
 
                     @Override
