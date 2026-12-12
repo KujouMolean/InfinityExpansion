@@ -140,30 +140,32 @@ public final class StorageCache {
 
         // interact handler
         menu.addMenuClickHandler(INTERACT_SLOT, (p, slot, item, action) -> {
-            if (this.amount == 1) {
-                if (action.isShiftClicked() && !action.isRightClicked()) {
-                    depositAll(p);
-                }
-                else {
-                    withdrawLast(p);
-                }
-            }
-            else if (!isEmpty()) {
-                if (action.isRightClicked()) {
-                    if (action.isShiftClicked()) {
-                        withdraw(p, this.amount - 1);
-                    }
-                    else {
-                        final int maxStackSize = this.material != null ? this.material.getMaxStackSize() : 1;
-                        withdraw(p, Math.min(maxStackSize, this.amount - 1));
-                    }
-                }
-                else {
-                    if (action.isShiftClicked()) {
+            if (material != null) {
+                if (this.amount == 1) {
+                    if (action.isShiftClicked() && !action.isRightClicked()) {
                         depositAll(p);
                     }
                     else {
-                        withdraw(p, 1);
+                        withdrawLast(p);
+                    }
+                }
+                else if (!isEmpty()) {
+                    if (action.isRightClicked()) {
+                        if (action.isShiftClicked()) {
+                            withdraw(p, this.amount - 1);
+                        }
+                        else {
+                            final int maxStackSize = this.material != null ? this.material.getMaxStackSize() : 1;
+                            withdraw(p, Math.min(maxStackSize, this.amount - 1));
+                        }
+                    }
+                    else {
+                        if (action.isShiftClicked()) {
+                            depositAll(p);
+                        }
+                        else {
+                            withdraw(p, 1);
+                        }
                     }
                 }
             }

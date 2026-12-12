@@ -12,6 +12,10 @@ import java.util.UUID;
 import javax.annotation.Nonnull;
 import javax.annotation.ParametersAreNonnullByDefault;
 
+import io.github.mooy1.infinityexpansion.InfinityExpansion;
+
+import io.github.mooy1.infinitylib.common.SchedulerContext;
+
 import lombok.AllArgsConstructor;
 
 import org.bukkit.ChatColor;
@@ -41,6 +45,8 @@ import io.github.thebusybiscuit.slimefun4.libraries.dough.items.ItemUtils;
 import io.github.thebusybiscuit.slimefun4.utils.ChestMenuUtils;
 import me.mrCookieSlime.CSCoreLibPlugin.general.Inventory.ChestMenu;
 import me.mrCookieSlime.Slimefun.api.inventory.BlockMenu;
+
+import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * A custom category for displaying 6x6 recipes and their sub-recipes
@@ -114,7 +120,7 @@ public final class InfinityGroup extends FlexItemGroup {
     }
 
     public static void open(Player player, BlockMenu menu) {
-        PlayerProfile.get(player, profile -> Scheduler.run(() -> open(player, new BackEntry(menu, profile, null), true)));
+        PlayerProfile.get(player, profile -> new Scheduler(JavaPlugin.getPlugin(InfinityExpansion.class)).run(() -> open(player, new BackEntry(menu, profile, null), true), SchedulerContext.of(player)));
     }
 
     private static void open(@Nonnull Player player, @Nonnull BackEntry entry, boolean useHistory) {

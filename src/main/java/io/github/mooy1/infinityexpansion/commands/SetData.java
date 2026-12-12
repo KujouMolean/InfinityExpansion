@@ -4,17 +4,22 @@ import java.util.List;
 
 import javax.annotation.Nonnull;
 
+import com.molean.folia.adapter.SchedulerContext;
 import com.xzavier0722.mc.plugin.slimefun4.storage.callback.IAsyncReadCallback;
 import com.xzavier0722.mc.plugin.slimefun4.storage.controller.SlimefunBlockData;
 import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
 
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 
+import io.github.thebusybiscuit.slimefun4.libraries.dough.collections.Pair;
+
 import org.bukkit.ChatColor;
 import org.bukkit.FluidCollisionMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
 import io.github.mooy1.infinityexpansion.items.storage.StorageUnit;
@@ -59,10 +64,10 @@ public final class SetData extends SubCommand {
         } else {
             Slimefun.getDatabaseManager().getBlockDataController().loadBlockDataAsync(
                 blockData,
-                new IAsyncReadCallback<SlimefunBlockData>() {
+                new IAsyncReadCallback<>() {
                     @Override
-                    public boolean runOnMainThread() {
-                        return true;
+                    public SchedulerContext getContext() {
+                        return SchedulerContext.of(blockData.getLocation());
                     }
 
                     @Override
