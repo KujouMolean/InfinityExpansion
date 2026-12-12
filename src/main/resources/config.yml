@@ -4,7 +4,7 @@ auto-update: true
 balance-options:
 
   # 设置奇点消耗材料的倍数
-  singularity-cost-multiplier: 1.0
+  singularity-cost-multiplier: 2.0
 
   # 允许装备材质转换器更改 Slimefun 中装备的材质。
   # 钻石装备可升级为下界合金，但部分附属插件的物品可能在升级后无法使用
@@ -13,32 +13,32 @@ balance-options:
 
   # 是否启用无尽科技物品的研究
   # 开启后玩家需要消耗等级来解锁物品（与Slimefun设置一致）
-  enable-researches: false
+  enable-researches: true
 
 # 生物模拟相关设置
 mob-simulation-options:
 
   # 每隔多少粘液刻输出产物和经验
   # 在没有更改 Slimefun 设置的情况下，1 粘液刻 = 0.5 秒
-  ticks-per-output: 20
+  ticks-per-output: 30
 
   # 设置从生物模拟中获取经验的倍率
-  xp-multiplier: 1.0
+  xp-multiplier: 0.5
 
 # 矿机相关设置
 quarry-options:
 
   # 每次生成矿物时, 生产加速器激活的概率 (范围: 0~1)
   oscillators:
-    lapis: .5
-    diamond: .5
-    redstone: .5
-    quartz: .5
-    emerald: .5
+    lapis: .25
+    diamond: .25
+    redstone: .25
+    quartz: .25
+    emerald: .25
 
   # 每隔多少粘液刻输出产物
-    #  # 在没有更改 Slimefun 设置的情况下，1 粘液刻 = 0.5 秒
-  ticks-per-output: 10
+  # 在没有更改 Slimefun 设置的情况下，1 粘液刻 = 0.5 秒
+  ticks-per-output: 20
 
   # 允许在非下界的矿机输出下界产物（石英，下界岩，下界合金）
   output-nether-materials-in-overworld: false
@@ -58,20 +58,20 @@ quarry-options:
     redstone: true
     netherite: true
     netherrack: true
-  
+
 # 设置高级铁砧的附魔等级上限
 advanced-anvil-max-levels:
-  sharpness: 9
-  bane-of-arthropods: 9
-  smite: 9
-  protection: 10
-  fortune: 6
-  efficiency: 7
-  fire-aspect: 6
-  power: 7
-  thorns: 13
-  looting: 6
-  unbreaking: 13
+  sharpness: 5
+  bane-of-arthropods: 5
+  smite: 5
+  protection: 4
+  fortune: 3
+  efficiency: 5
+  fire-aspect: 2
+  power: 5
+  thorns: 3
+  looting: 3
+  unbreaking: 3
 
 # 设置无尽套装的附魔等级，不会影响到已合成的无尽套装
 # 在这里添加其他附魔没有任何效果，你只能更改已有附魔的等级
