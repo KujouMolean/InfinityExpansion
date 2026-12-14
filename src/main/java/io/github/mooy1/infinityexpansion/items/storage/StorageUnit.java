@@ -2,9 +2,7 @@ package io.github.mooy1.infinityexpansion.items.storage;
 
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -13,7 +11,9 @@ import javax.annotation.ParametersAreNonnullByDefault;
 import com.xzavier0722.mc.plugin.slimefun4.storage.controller.SlimefunBlockData;
 import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
 
+import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -28,12 +28,12 @@ import org.bukkit.persistence.PersistentDataType;
 import io.github.mooy1.infinityexpansion.InfinityExpansion;
 import io.github.mooy1.infinityexpansion.categories.Groups;
 import io.github.mooy1.infinitylib.common.PersistentType;
-import io.github.mooy1.infinitylib.common.Scheduler;
 import io.github.mooy1.infinitylib.machines.MenuBlock;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.core.attributes.DistinctiveItem;
 import io.github.thebusybiscuit.slimefun4.core.handlers.BlockBreakHandler;
+import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.collections.Pair;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.items.CustomItemStack;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.items.ItemUtils;
@@ -84,7 +84,6 @@ public final class StorageUnit extends MenuBlock implements DistinctiveItem {
     );
 
     /* Instance constants */
-    private final Map<Location, StorageCache> caches = new HashMap<>();
     final int max;
 
     public StorageUnit(SlimefunItemStack item, int max, ItemStack[] recipe) {
@@ -100,7 +99,10 @@ public final class StorageUnit extends MenuBlock implements DistinctiveItem {
 
             @Override
             public void tick(Block b, SlimefunItem item, SlimefunBlockData data) {
-                StorageCache cache = StorageUnit.this.caches.get(b.getLocation());
+                if (data.isPendingRemove() || data != StorageCacheUtils.getBlock(b.getLocation())) {
+                    return;
+                }
+                StorageCache cache = ensureCache(data, data.getBlockMenu());
                 if (cache != null) {
                     cache.tick(b);
                 }
@@ -110,15 +112,31 @@ public final class StorageUnit extends MenuBlock implements DistinctiveItem {
 
             @Override
             public void onPlayerBreak(BlockBreakEvent e, ItemStack item, List<ItemStack> drops) {
-                BlockMenu menu = StorageCacheUtils.getMenu(e.getBlock().getLocation());
-                StorageCache cache = StorageUnit.this.caches.remove(menu.getLocation());
-                if (cache != null && !cache.isEmpty()) {
-                    cache.destroy(e, drops);
+                // Slimefun catches handler exceptions and removes the block unless the event is cancelled.
+                if (e.isCancelled()) {
+                    return;
                 }
-                else {
-                    drops.add(getItem().clone());
+                e.setCancelled(true);
+                SlimefunBlockData data = StorageCacheUtils.getBlock(e.getBlock().getLocation());
+                BlockMenu menu = data == null ? null : data.getBlockMenu();
+                // Slimefun already sets pendingRemove before invoking the break handler.
+                StorageCache cache = ensureCache(data, menu);
+                List<ItemStack> contents = cache == null ? null : cache.prepareDrops();
+                if (contents == null) {
+                    e.getPlayer().sendMessage(ChatColor.RED + "存储数据尚未就绪或不完整，已阻止拆除，请稍后重试或联系管理员。");
+                    return;
                 }
-                menu.dropItems(menu.getLocation(), INPUT_SLOT, OUTPUT_SLOT);
+                boolean dropsEnabled = e.isDropItems() && (e.getPlayer().getGameMode() != GameMode.CREATIVE
+                        || Slimefun.getCfg().getBoolean("options.drop-block-creative"));
+                if (!dropsEnabled && (!cache.isEmpty() || contents.size() > 1)) {
+                    e.getPlayer().sendMessage(ChatColor.RED + "当前拆除不会产生掉落物，已阻止拆除有物品的存储单元。");
+                    return;
+                }
+                drops.addAll(contents);
+                e.setCancelled(false);
+                if (!cache.isEmpty()) {
+                    e.getPlayer().sendMessage(ChatColor.GREEN + "物品仍保存在存储单元中");
+                }
             }
 
         });
@@ -126,9 +144,30 @@ public final class StorageUnit extends MenuBlock implements DistinctiveItem {
 
     @Override
     protected void onNewInstance(@Nonnull BlockMenu menu, @Nonnull Block b) {
-        if (StorageCacheUtils.getMenu(b.getLocation()) == menu) {
-            this.caches.put(b.getLocation(), new StorageCache(this, menu));
+        ensureCache(StorageCacheUtils.getBlock(b.getLocation()), menu);
+    }
+
+    // A location task can be skipped on chunk unload. The menu, not the location, owns the cache:
+    // a late callback cannot reset a running unit or bind an old menu to a replacement block.
+    @Nullable
+    private StorageCache ensureCache(@Nullable SlimefunBlockData data, @Nullable BlockMenu menu) {
+        if (data == null || !data.isDataLoaded() || !getId().equals(data.getSfId())
+                || menu == null || menu.locked() || data.getBlockMenu() != menu) {
+            return null;
         }
+        StorageCache cache = StorageCache.attachedTo(menu);
+        return cache != null ? cache : StorageCache.create(this, data, menu);
+    }
+
+    @Nullable
+    StorageCache activeCache(BlockMenu menu) {
+        StorageCache cache = StorageCache.attachedTo(menu);
+        Location location = cache == null ? menu.getLocation() : cache.currentLocation();
+        if (location == null || !location.isWorldLoaded() || !Bukkit.isOwnedByCurrentRegion(location)) {
+            return null;
+        }
+        SlimefunBlockData data = StorageCacheUtils.getBlock(location);
+        return data == null || data.isPendingRemove() ? null : ensureCache(data, menu);
     }
 
     @Nonnull
@@ -139,13 +178,44 @@ public final class StorageUnit extends MenuBlock implements DistinctiveItem {
 
     @Override
     protected void onPlace(@Nonnull BlockPlaceEvent e, @Nonnull Block b) {
-        Pair<ItemStack, Integer> data = loadFromStack(e.getItemInHand());
-        if (data != null) {
-            Scheduler.run(() -> {
-                StorageCache cache = this.caches.get(b.getLocation());
-                cache.load(data.getFirstValue(), data.getFirstValue().getItemMeta());
-                cache.amount(data.getSecondValue());
-            });
+        // Slimefun has created the block and its menu. Restore on the block's region before
+        // the first tick, rather than following the player into another region on the next tick.
+        e.setCancelled(true);
+        Location location = b.getLocation();
+        SlimefunBlockData data = StorageCacheUtils.getBlock(location);
+        if (data == null || !getId().equals(data.getSfId()) || !data.isDataLoaded() || data.isPendingRemove()
+                || data.getData(StorageCache.STORED_AMOUNT) != null) {
+            e.getPlayer().sendMessage(ChatColor.RED + "存储数据尚未就绪，已取消放置。");
+            return;
+        }
+        try {
+            BlockMenu menu = data.getBlockMenu();
+            if (menu == null || menu.locked()) {
+                return;
+            }
+            ItemStack stack = e.getItemInHand();
+            PersistentDataContainer tags = stack.getItemMeta().getPersistentDataContainer();
+            ItemStack display = null;
+            int amount = 0;
+            if (tags.has(AMOUNT_KEY) || tags.has(ITEM_KEY)) {
+                Pair<ItemStack, Integer> content = loadFromStack(stack);
+                if (content == null) {
+                    return;
+                }
+                display = content.getFirstValue();
+                amount = content.getSecondValue();
+            }
+            if (StorageCache.place(this, data, menu, display, amount)) {
+                e.setCancelled(false);
+            }
+        } finally {
+            if (e.isCancelled()) {
+                // Roll back only the record Slimefun created for this placement.
+                if (data == StorageCacheUtils.getBlock(location)) {
+                    Slimefun.getDatabaseManager().getBlockDataController().removeBlock(location);
+                }
+                e.getPlayer().sendMessage(ChatColor.RED + "存储数据无法还原，已取消放置，请联系管理员。");
+            }
         }
     }
 
@@ -168,14 +238,12 @@ public final class StorageUnit extends MenuBlock implements DistinctiveItem {
     @Nonnull
     @Override
     protected int[] getInputSlots(DirtyChestMenu dirtyChestMenu, ItemStack itemStack) {
-        StorageCache cache = this.caches.get(((BlockMenu) dirtyChestMenu).getLocation());
+        StorageCache cache = dirtyChestMenu instanceof BlockMenu menu ? activeCache(menu) : null;
         if (cache != null && (cache.isEmpty() || cache.matches(itemStack))) {
-            cache.input();
+            cache.acceptPendingInput();
             return new int[] { INPUT_SLOT };
         }
-        else {
-            return new int[0];
-        }
+        return new int[0];
     }
 
     @Override
@@ -189,12 +257,25 @@ public final class StorageUnit extends MenuBlock implements DistinctiveItem {
     }
 
     public void reloadCache(Block b) {
-        this.caches.get(b.getLocation()).reloadData();
+        SlimefunBlockData data = StorageCacheUtils.getBlock(b.getLocation());
+        BlockMenu menu = data == null ? null : data.getBlockMenu();
+        if (menu != null && !menu.locked() && getId().equals(data.getSfId()) && !data.isPendingRemove()
+                && data.isDataLoaded() && Bukkit.isOwnedByCurrentRegion(b)) {
+            // A failed admin reload must not let the stale cache overwrite the edited record.
+            menu.addMenuClickHandler(STATUS_SLOT, ChestMenuUtils.getEmptyClickHandler());
+            menu.addMenuClickHandler(INTERACT_SLOT, ChestMenuUtils.getEmptyClickHandler());
+            menu.replaceExistingItem(STATUS_SLOT, LOADING_ITEM, false);
+            ensureCache(data, menu);
+        }
     }
 
     @Nullable
     public StorageCache getCache(Location location) {
-        return this.caches.get(location);
+        SlimefunBlockData data = StorageCacheUtils.getBlock(location);
+        if (data == null || !getId().equals(data.getSfId()) || data.getBlockMenu() == null) {
+            return null;
+        }
+        return StorageCache.attachedTo(data.getBlockMenu());
     }
 
     static void transferToStack(@Nonnull ItemStack source, @Nonnull ItemStack target) {
@@ -203,6 +284,14 @@ public final class StorageUnit extends MenuBlock implements DistinctiveItem {
             target.setItemMeta(saveToStack(target.getItemMeta(), data.getFirstValue(),
                     ItemUtils.getItemName(data.getFirstValue()), data.getSecondValue()));
         }
+    }
+
+    static boolean pack(ItemStack drop, ItemStack display, String displayName, int amount) {
+        if (!drop.setItemMeta(saveToStack(drop.getItemMeta(), display, displayName, amount))) {
+            return false;
+        }
+        Pair<ItemStack, Integer> check = loadFromStack(drop);
+        return check != null && check.getSecondValue() == amount && display.equals(check.getFirstValue());
     }
 
     public static ItemMeta saveToStack(ItemMeta meta, ItemStack displayItem, String displayName, int amount) {

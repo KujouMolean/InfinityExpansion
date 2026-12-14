@@ -4,20 +4,22 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import javax.annotation.Nullable;
+
 import com.xzavier0722.mc.plugin.slimefun4.storage.controller.SlimefunBlockData;
-import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
+import com.xzavier0722.mc.plugin.slimefun4.storage.util.LocationUtils;
 
 import lombok.Getter;
 import lombok.Setter;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.Sign;
 import org.bukkit.block.data.type.WallSign;
 import org.bukkit.entity.Player;
-import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -28,10 +30,11 @@ import io.github.mooy1.infinitylib.machines.MachineLore;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.common.ChatColors;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.items.CustomItemStack;
 import io.github.thebusybiscuit.slimefun4.utils.tags.SlimefunTag;
-import me.mrCookieSlime.CSCoreLibPlugin.Configuration.Config;
+import me.mrCookieSlime.CSCoreLibPlugin.general.Inventory.ChestMenu.MenuClickHandler;
+import me.mrCookieSlime.CSCoreLibPlugin.general.Inventory.ClickAction;
 import me.mrCookieSlime.Slimefun.api.inventory.BlockMenu;
 
-import net.guizhanss.guizhanlib.minecraft.helper.inventory.ItemStackHelper;
+import net.guizhanss.minecraft.guizhanlib.gugu.minecraft.helpers.inventory.ItemStackHelper;
 
 import static io.github.mooy1.infinityexpansion.items.storage.StorageUnit.DISPLAY_KEY;
 import static io.github.mooy1.infinityexpansion.items.storage.StorageUnit.DISPLAY_SLOT;
@@ -46,7 +49,7 @@ import static io.github.mooy1.infinityexpansion.items.storage.StorageUnit.STATUS
  *
  * @author Mooy1
  */
-public final class StorageCache {
+public final class StorageCache implements MenuClickHandler {
 
     /* Menu strings */
     private static final String EMPTY_DISPLAY_NAME = ChatColor.WHITE + "空";
@@ -54,7 +57,7 @@ public final class StorageCache {
     private static final String VOID_EXCESS_FALSE = ChatColors.color("&7满载时清空输入:&e 关");
 
     /* BlockStorage keys */
-    private static final String STORED_AMOUNT = "stored"; // amount key in block data
+    static final String STORED_AMOUNT = "stored"; // amount key in block data
     private static final String VOID_EXCESS = "void_excess"; // void excess true or null key
 
     /* Menu Items */
@@ -68,6 +71,7 @@ public final class StorageCache {
 
     /* Instance Constants */
     private final StorageUnit storageUnit;
+    private final SlimefunBlockData data;
     private final BlockMenu menu;
 
     /* Instance Variables */
@@ -82,96 +86,130 @@ public final class StorageCache {
     @Getter
     private int amount;
 
-    StorageCache(StorageUnit storageUnit, BlockMenu menu) {
-        this.storageUnit = storageUnit;
-        this.menu = menu;
-
-        // load data
-        reloadData();
-
-        if (isEmpty()) {
-            // empty
-            setEmptyDisplayName();
-            menu.replaceExistingItem(DISPLAY_SLOT, EMPTY_ITEM);
+    @Nullable
+    static StorageCache attachedTo(BlockMenu menu) {
+        if (!menu.locked() && menu.getMenuClickHandler(STATUS_SLOT) instanceof StorageCache cache
+                && cache.menu == menu && cache.data.getBlockMenu() == menu) {
+            return cache;
         }
-        else {
-            // something is stored
-            ItemStack display = menu.getItemInSlot(DISPLAY_SLOT);
-            if (display != null) {
-                ItemMeta copy = display.getItemMeta();
-                // fix if they somehow store the empty item
-                if (copy.getPersistentDataContainer().has(EMPTY_KEY, PersistentDataType.BYTE)) {
-                    // attempt to recover the correct item from output
-                    ItemStack output = menu.getItemInSlot(OUTPUT_SLOT);
-                    if (output != null) {
-                        setStored(output);
-                        menu.replaceExistingItem(OUTPUT_SLOT, null);
-                    }
-                    else {
-                        // no output to recover
-                        menu.replaceExistingItem(DISPLAY_SLOT, EMPTY_ITEM);
-                        setEmptyDisplayName();
-                        this.amount = 0;
-                    }
-                }
-                else {
-                    // load the item in menu
-                    load(display, copy);
-                }
-            }
+        return null;
+    }
+
+    // Slimefun can retain a menu whose Location still references an unloaded island world.
+    Location currentLocation() {
+        return LocationUtils.toLocation(data.getKey());
+    }
+
+    @Nullable
+    static StorageCache create(StorageUnit unit, SlimefunBlockData data, BlockMenu menu) {
+        String stored = data.getData(STORED_AMOUNT);
+        if (stored == null) {
+            return null;
         }
+        int amount;
+        try {
+            amount = Integer.parseInt(stored);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+        // A sample and its count are one record. Never infer either from the output buffer.
+        ItemStack display = menu.getItemInSlot(DISPLAY_SLOT);
+        if (amount < 0 || amount > unit.max || (amount == 0 ? !isEmptyDisplay(display) : !isSample(display))) {
+            return null;
+        }
+        return new StorageCache(unit, data, menu, amount, display);
+    }
 
-        // void excess handler
-        menu.addMenuClickHandler(STATUS_SLOT, (p, slot, item, action) -> {
-            this.voidExcess = !this.voidExcess;
-            if (this.voidExcess) {
-                StorageCacheUtils.setData(this.menu.getLocation(), VOID_EXCESS, "true");
-            } else {
-                StorageCacheUtils.removeData(this.menu.getLocation(), VOID_EXCESS);
-            }
-
-            ItemMeta meta = item.getItemMeta();
-            List<String> lore = meta.getLore();
-            lore.set(1, this.voidExcess ? VOID_EXCESS_TRUE : VOID_EXCESS_FALSE);
-            meta.setLore(lore);
-            item.setItemMeta(meta);
+    static boolean place(StorageUnit unit, SlimefunBlockData data, BlockMenu menu,
+                         @Nullable ItemStack display, int amount) {
+        if (display == null ? amount != 0 : amount <= 0 || amount > unit.max || !isSample(display)) {
             return false;
-        });
+        }
+        StorageCache cache = new StorageCache(unit, data, menu, amount, display);
+        cache.saveAmount();
+        return true;
+    }
+
+    private static boolean isEmptyDisplay(@Nullable ItemStack display) {
+        return display == null || display.isEmpty() || (display.getType() == Material.BARRIER
+                && display.getItemMeta().getPersistentDataContainer().has(EMPTY_KEY, PersistentDataType.BYTE));
+    }
+
+    private static boolean isSample(@Nullable ItemStack display) {
+        return display != null && !display.isEmpty() && display.getAmount() == 1
+                && !isEmptyDisplay(display)
+                && display.getItemMeta().getPersistentDataContainer().has(DISPLAY_KEY, PersistentDataType.BYTE);
+    }
+
+    @Override
+    public boolean onClick(Player player, int slot, ItemStack item, ClickAction action) {
+        if (storageUnit.activeCache(menu) != this) {
+            return false;
+        }
+        this.voidExcess = !this.voidExcess;
+        if (this.voidExcess) {
+            data.setData(VOID_EXCESS, "true");
+        } else {
+            data.removeData(VOID_EXCESS);
+        }
+        updateStatus();
+        return false;
+    }
+
+    private StorageCache(StorageUnit storageUnit, SlimefunBlockData data, BlockMenu menu, int amount,
+                         @Nullable ItemStack display) {
+        this.storageUnit = storageUnit;
+        this.data = data;
+        this.menu = menu;
+        this.amount = amount;
+        this.voidExcess = "true".equals(data.getData(VOID_EXCESS));
+        if (isEmpty()) {
+            setEmpty();
+        } else {
+            load(display, display.getItemMeta());
+        }
 
         // interact handler
         menu.addMenuClickHandler(INTERACT_SLOT, (p, slot, item, action) -> {
-            if (this.amount == 1) {
-                if (action.isShiftClicked() && !action.isRightClicked()) {
-                    depositAll(p);
-                }
-                else {
-                    withdrawLast(p);
-                }
+            if (storageUnit.activeCache(menu) != this) {
+                return false;
             }
-            else if (!isEmpty()) {
-                if (action.isRightClicked()) {
-                    if (action.isShiftClicked()) {
-                        withdraw(p, this.amount - 1);
-                    }
-                    else {
-                        final int maxStackSize = this.material != null ? this.material.getMaxStackSize() : 1;
-                        withdraw(p, Math.min(maxStackSize, this.amount - 1));
-                    }
-                }
-                else {
-                    if (action.isShiftClicked()) {
+            if (material != null) {
+                if (this.amount == 1) {
+                    if (action.isShiftClicked() && !action.isRightClicked()) {
                         depositAll(p);
                     }
                     else {
-                        withdraw(p, 1);
+                        withdrawLast(p);
+                    }
+                }
+                else if (!isEmpty()) {
+                    if (action.isRightClicked()) {
+                        if (action.isShiftClicked()) {
+                            withdraw(p, this.amount - 1);
+                        }
+                        else {
+                            final int maxStackSize = this.material != null ? this.material.getMaxStackSize() : 1;
+                            withdraw(p, Math.min(maxStackSize, this.amount - 1));
+                        }
+                    }
+                    else {
+                        if (action.isShiftClicked()) {
+                            depositAll(p);
+                        }
+                        else {
+                            withdraw(p, 1);
+                        }
                     }
                 }
             }
+            saveAmount();
             return false;
         });
 
-        // load status slot
         updateStatus();
+        // Publish only after all menu state and handlers are ready.
+        menu.addMenuClickHandler(STATUS_SLOT, this);
     }
 
     private void setDisplayName(String name) {
@@ -246,37 +284,59 @@ public final class StorageCache {
         this.signDisplay[1] = "";
     }
 
-    void destroy(BlockBreakEvent e, List<ItemStack> drops) {
-
-        // add output slot
-        ItemStack output = this.menu.getItemInSlot(OUTPUT_SLOT);
-        if (output != null && matches(output)) {
-            int add = Math.min(this.storageUnit.max - this.amount, output.getAmount());
-            if (add != 0) {
-                this.amount += add;
-                output.setAmount(output.getAmount() - add);
-            }
+    private void saveAmount() {
+        String count = Integer.toString(amount);
+        if (!count.equals(data.getData(STORED_AMOUNT))) {
+            data.setData(STORED_AMOUNT, count);
         }
-
-        ItemStack drop = this.storageUnit.getItem().clone();
-        ItemStack displayItem = this.menu.getItemInSlot(DISPLAY_SLOT);
-        if (displayItem == null || displayItem.getType().isAir()) {
-            e.getPlayer().sendMessage(ChatColor.RED + "物品丢失，无法恢复");
-        } else {
-            drop.setItemMeta(StorageUnit.saveToStack(drop.getItemMeta(), this.menu.getItemInSlot(DISPLAY_SLOT), this.displayName, this.amount));
-            e.getPlayer().sendMessage(ChatColor.GREEN + "物品仍保存在存储单元中");
-        }
-        drops.add(drop);
     }
 
-    void reloadData() {
-        SlimefunBlockData blockData = StorageCacheUtils.getBlock(this.menu.getLocation());
-        if (blockData == null || !blockData.isDataLoaded()) {
-            return;
+    // Build and verify the complete drop list before Slimefun removes the block. Keep the live
+    // menu untouched so that a cancelled break cannot eat or duplicate the output stack.
+    @Nullable
+    List<ItemStack> prepareDrops() {
+        String stored = data.getData(STORED_AMOUNT);
+        if (!Integer.toString(amount).equals(stored)) {
+            return null;
         }
-        String amt = blockData.getData(STORED_AMOUNT);
-        this.amount = amt == null ? 0 : Integer.parseInt(amt);
-        this.voidExcess = "true".equals(blockData.getData(VOID_EXCESS));
+        ItemStack display = menu.getItemInSlot(DISPLAY_SLOT);
+        ItemStack output = menu.getItemInSlot(OUTPUT_SLOT);
+        ItemStack drop = storageUnit.getItem().clone();
+        int absorbed = 0;
+        if (isEmpty()) {
+            if (!isEmptyDisplay(display)) {
+                return null;
+            }
+        } else {
+            if (!isSample(display) || display.getType() != material || amount < 0 || amount > storageUnit.max) {
+                return null;
+            }
+            ItemStack sample = createItem(1);
+            ItemMeta meta = sample.getItemMeta();
+            meta.getPersistentDataContainer().set(DISPLAY_KEY, PersistentDataType.BYTE, (byte) 1);
+            sample.setItemMeta(meta);
+            if (!display.isSimilar(sample)) {
+                return null;
+            }
+            if (output != null && matches(output)) {
+                absorbed = Math.min(storageUnit.max - amount, output.getAmount());
+            }
+            if (!StorageUnit.pack(drop, display, displayName, amount + absorbed)) {
+                return null;
+            }
+        }
+        List<ItemStack> drops = new ArrayList<>(3);
+        drops.add(drop);
+        ItemStack input = menu.getItemInSlot(INPUT_SLOT);
+        if (input != null) {
+            drops.add(input.clone());
+        }
+        if (output != null && output.getAmount() > absorbed) {
+            ItemStack remainder = output.clone();
+            remainder.setAmount(output.getAmount() - absorbed);
+            drops.add(remainder);
+        }
+        return drops;
     }
 
     void load(ItemStack stored, ItemMeta copy) {
@@ -296,7 +356,12 @@ public final class StorageCache {
         this.material = stored.getType();
     }
 
-    void input() {
+    void acceptPendingInput() {
+        input();
+        saveAmount();
+    }
+
+    private void input() {
         ItemStack input = this.menu.getItemInSlot(INPUT_SLOT);
         if (input == null) {
             return;
@@ -361,7 +426,7 @@ public final class StorageCache {
         output();
 
         // store amount
-        StorageCacheUtils.setData(this.menu.getLocation(), STORED_AMOUNT, String.valueOf(this.amount));
+        saveAmount();
 
         // status
         if (this.menu.hasViewer()) {

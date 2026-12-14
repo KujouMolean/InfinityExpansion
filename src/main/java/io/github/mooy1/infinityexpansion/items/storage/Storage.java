@@ -1,16 +1,25 @@
 package io.github.mooy1.infinityexpansion.items.storage;
 
+import com.xzavier0722.mc.plugin.slimefun4.storage.controller.SlimefunBlockData;
+import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
+
 import lombok.experimental.UtilityClass;
 
+import org.bukkit.ChatColor;
 import org.bukkit.Material;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.inventory.ItemStack;
 
 import io.github.mooy1.infinityexpansion.InfinityExpansion;
 import io.github.mooy1.infinityexpansion.categories.Groups;
 import io.github.mooy1.infinityexpansion.items.materials.Materials;
+import io.github.mooy1.infinitylib.common.Events;
 import io.github.mooy1.infinitylib.machines.MachineLore;
+import io.github.thebusybiscuit.slimefun4.api.events.SlimefunBlockBreakEvent;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
+import me.mrCookieSlime.Slimefun.api.inventory.BlockMenu;
 
 @UtilityClass
 public final class Storage {
@@ -60,6 +69,30 @@ public final class Storage {
     );
 
     public static void setup(InfinityExpansion plugin) {
+        // Slimefun otherwise lets the physical block break before its async data load finishes.
+        Events.addHandler(SlimefunBlockBreakEvent.class, EventPriority.NORMAL, true, event -> {
+            if (event.getSlimefunItem() instanceof StorageUnit) {
+                SlimefunBlockData data = StorageCacheUtils.getBlock(event.getBlockBroken().getLocation());
+                if (data == null || data.isPendingRemove() || !data.isDataLoaded() || data.getBlockMenu() == null) {
+                    event.setCancelled(true);
+                    event.getPlayer().sendMessage(ChatColor.RED + "存储数据尚未就绪，已阻止拆除，请稍后重试。");
+                    if (data != null && !data.isPendingRemove() && !data.isDataLoaded()) {
+                        StorageCacheUtils.requestLoad(data);
+                    }
+                }
+            }
+        });
+        Events.addHandler(InventoryOpenEvent.class, EventPriority.NORMAL, true, event -> {
+            if (event.getInventory().getHolder(false) instanceof BlockMenu menu
+                    && menu.getPreset().getSlimefunItem() instanceof StorageUnit unit) {
+                event.setCancelled(true);
+                if (unit.activeCache(menu) != null) {
+                    event.setCancelled(false);
+                } else {
+                    event.getPlayer().sendMessage(ChatColor.RED + "存储数据尚未就绪或不完整，请稍后重试或联系管理员。");
+                }
+            }
+        });
         new StorageForge(Groups.STORAGE, STORAGE_FORGE, RecipeType.ENHANCED_CRAFTING_TABLE, new ItemStack[] {
                 Materials.MAGSTEEL, new ItemStack(Material.ANVIL), Materials.MAGSTEEL,
                 Materials.MAGSTEEL, new ItemStack(Material.CRAFTING_TABLE), Materials.MAGSTEEL,

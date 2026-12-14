@@ -5,7 +5,9 @@ import java.util.logging.Level;
 
 import javax.annotation.Nonnull;
 
-import net.guizhanss.guizhanlibplugin.updater.GuizhanUpdater;
+import net.guizhanss.minecraft.guizhanlib.GuizhanLib;
+
+import net.guizhanss.minecraft.guizhanlib.updater.GuizhanUpdater;
 
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginDescriptionFile;
@@ -32,7 +34,6 @@ import io.github.mooy1.infinitylib.core.AbstractAddon;
 import io.github.mooy1.infinitylib.metrics.bukkit.Metrics;
 import io.github.mooy1.infinitylib.metrics.charts.SimplePie;
 
-import net.guizhanss.guizhanlibplugin.updater.GuizhanBuildsUpdaterWrapper;
 import net.guizhanss.slimefun4.utils.WikiUtils;
 
 public final class InfinityExpansion extends AbstractAddon {
@@ -60,7 +61,7 @@ public final class InfinityExpansion extends AbstractAddon {
 
         Plugin lx = getServer().getPluginManager().getPlugin("LiteXpansion");
         if (lx != null && lx.getConfig().getBoolean("options.nerf-other-addons")) {
-            Scheduler.run(() -> log(Level.WARNING,
+            new Scheduler(this).runAsync(() -> log(Level.WARNING,
                     "########################################################",
                     "LiteXpansion 对本附属插件中的发电机效率进行了削弱",
                     "你可以在 LiteXpansion 的配置文件中更改设置",
