@@ -170,7 +170,7 @@ public final class MobSimulationChamber extends TickingMenuBlock implements Ener
             inv.replaceExistingItem(XP_SLOT, makeXpItem(xp));
         }
 
-        if (InfinityExpansion.slimefunTickCount() % this.interval != 0) {
+        if (InfinityExpansion.slimefunTickCount() % (this.interval * card.intervalMultiplier) != 0) {
             return;
         }
 

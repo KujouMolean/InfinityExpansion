@@ -2,8 +2,10 @@ package io.github.mooy1.infinityexpansion.items;
 
 import javax.annotation.Nonnull;
 
+import com.molean.folia.adapter.Folia;
 import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
 
+import io.github.mooy1.infinitylib.common.SchedulerContext;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 
 import lombok.experimental.UtilityClass;
@@ -285,7 +287,7 @@ public final class SlimefunExtension {
                     return;
                 }
 
-                Scheduler.run(() -> {
+                Folia.getScheduler().runTask(plugin, l, () -> {
                     Location check = l.clone().add(0, 1, 0);
                     World w = check.getWorld();
                     if (w == null) {

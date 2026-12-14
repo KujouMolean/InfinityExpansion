@@ -56,17 +56,20 @@ public final class MobDataCard extends SlimefunItem implements RecipeDisplayItem
     public MobDataCard(String id, MobDataTier tier, ItemStack[] recipe) {
         super(Groups.MOB_SIMULATION, create(id, tier), MobDataInfuser.TYPE, recipe);
         this.tier = tier;
+        this.intervalMultiplier = getIntervalMultiplier(id);
         CARDS.put(getId(), this);
     }
 
     public MobDataCard(SlimefunItemStack item, MobDataTier tier, ItemStack[] recipe) {
         super(Groups.MOB_SIMULATION, item, MobDataInfuser.TYPE, recipe);
         this.tier = tier;
+        this.intervalMultiplier = getIntervalMultiplier(item.getItemId());
         CARDS.put(getId(), this);
     }
 
     final RandomizedSet<ItemStack> drops = new RandomizedSet<>();
     final MobDataTier tier;
+    final int intervalMultiplier;
 
     public MobDataCard addDrop(ItemStack drop, float chance) {
         this.drops.add(drop, 1 / chance);
@@ -99,5 +102,30 @@ public final class MobDataCard extends SlimefunItem implements RecipeDisplayItem
     @Override
     public void postRegister() {
         addWikiPage(WIKI_PAGE);
+    }
+
+    private static int getIntervalMultiplier(String id) {
+        String type = StringUtil.dehumanize(id).toUpperCase(java.util.Locale.ROOT);
+        if (type.endsWith("_DATA_CARD")) {
+            type = type.substring(0, type.length() - "_DATA_CARD".length());
+        }
+        if ("ENDERMEN".equals(type)) {
+            type = "ENDERMAN";
+        }
+
+        try {
+            EntityType entityType = EntityType.valueOf(type);
+            if (!entityType.hasDefaultAttributes()) {
+                return 1;
+            }
+            org.bukkit.attribute.AttributeInstance health =
+                    entityType.getDefaultAttributes().getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH);
+            if (health == null) {
+                return 1;
+            }
+            return Math.max(1, (int) Math.ceil(health.getDefaultValue() / 20D));
+        } catch (IllegalArgumentException x) {
+            return 1;
+        }
     }
 }

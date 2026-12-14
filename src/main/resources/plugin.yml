@@ -5,6 +5,7 @@ main: io.github.mooy1.infinityexpansion.InfinityExpansion
 website: https://github.com/Mooy1/InfinityExpansion
 depend:
   - Slimefun
+  - FoliaAdapter
   - GuizhanLibPlugin
 softdepend: [LiteXpansion]
 version: ${project.version}
@@ -27,3 +28,4 @@ permissions:
     description: Access to /infinityexpansion giverecipe
     default: op
 
+folia-supported: true
