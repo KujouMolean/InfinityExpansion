@@ -127,6 +127,11 @@ public final class AdvancedAnvil extends AbstractEnergyCrafter {
             return;
         }
 
+        if (hasUnsafeEnchants(item1) || hasUnsafeEnchants(item2)) {
+            p.sendMessage(ChatColor.RED + "无法操作超限附魔物品!");
+            return;
+        }
+
         ItemStack output = getOutput(item1, item2);
 
         if (output == null) {
@@ -155,6 +160,15 @@ public final class AdvancedAnvil extends AbstractEnergyCrafter {
             return null;
         }
         return combineEnchants(Maps.difference(enchants1, enchants2), item1, item2);
+    }
+
+    private static boolean hasUnsafeEnchants(@Nonnull ItemStack item) {
+        for (Map.Entry<Enchantment, Integer> entry : getEnchants(item.getItemMeta()).entrySet()) {
+            if (entry.getValue() > entry.getKey().getMaxLevel()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Nonnull

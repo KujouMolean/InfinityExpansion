@@ -13,6 +13,8 @@ import javax.annotation.ParametersAreNonnullByDefault;
 import com.xzavier0722.mc.plugin.slimefun4.storage.controller.SlimefunBlockData;
 import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
 
+import io.github.mooy1.infinitylib.common.SchedulerContext;
+
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -141,11 +143,11 @@ public final class StorageUnit extends MenuBlock implements DistinctiveItem {
     protected void onPlace(@Nonnull BlockPlaceEvent e, @Nonnull Block b) {
         Pair<ItemStack, Integer> data = loadFromStack(e.getItemInHand());
         if (data != null) {
-            Scheduler.run(() -> {
+            new Scheduler(addon.getJavaPlugin()).run(() -> {
                 StorageCache cache = this.caches.get(b.getLocation());
                 cache.load(data.getFirstValue(), data.getFirstValue().getItemMeta());
                 cache.amount(data.getSecondValue());
-            });
+            }, SchedulerContext.of(e.getPlayer()));
         }
     }
 
